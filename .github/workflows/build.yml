@@ -35,12 +35,17 @@ jobs:
           IMAGE="ghcr.io/${{ github.repository_owner }}/${{ github.event.repository.name }}:latest"
           IMAGE_LOWER=$(echo "$IMAGE" | tr '[:upper:]' '[:lower:]')
           
+          printf '%s\n' "$MOK_PRIVATE_KEY" > /tmp/mok.priv
+          chmod 600 /tmp/mok.priv
+          
           echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
           echo "$GITHUB_TOKEN" | cosign login ghcr.io -u "${{ github.actor }}" --password-stdin
           
-          sudo -E podman build --format docker --pull=always \
-            --secret id=mok_key,env=MOK_PRIVATE_KEY \
+          sudo podman build --format docker --pull=always \
+            --secret id=mok_key,src=/tmp/mok.priv \
             -t "$IMAGE_LOWER" .
+          rm -f /tmp/mok.priv
+          
           sudo podman push --digestfile=/tmp/digest.txt "$IMAGE_LOWER"
           
           DIGEST=$(cat /tmp/digest.txt)
