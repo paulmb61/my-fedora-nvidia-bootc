@@ -6,10 +6,10 @@
   ],
   "transports": {
     "docker": {
-      "ghcr.io/paulmb61/my-fedora-bootc": [
+      "ghcr.io/paulmb61/my-fedora-nvidia-bootc": [
         {
           "type": "sigstoreSigned",
-          "keyPath": "/etc/pki/containers/my-fedora-bootc.pub",
+          "keyPath": "/etc/pki/containers/my-fedora-nvidia-bootc.pub",
           "signedIdentity": {
             "type": "matchRepository"
           }

@@ -1,19 +1,17 @@
 FROM quay.io/fedora/fedora-silverblue:45
 
 # 1. Personalizza os-release
-RUN sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="Silverblue Mod (bootc)"/' /usr/lib/os-release
+RUN sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="Silverblue Mod Nvidia (bootc)"/' /usr/lib/os-release
 
-# 2. Copia i file di sistema e gli script Flatpak in /
+# 2. Copia i file di sistema, certificato MOK, kargs Nvidia e script Flatpak in /
 COPY rootfs/ /
 RUN chmod +x /usr/local/bin/flatpak-setup.sh && \
     systemctl enable flatpak-setup.service && \
     systemctl mask rpm-ostreed-automatic.timer bootc-fetch-apply-updates.timer
 
-# 3. Abilita Negativo17 (multimedia), RPM Fusion Free (per amule) e COPR LACT
+# 3. Abilita Negativo17 (multimedia) e COPR LACT
 RUN PROTO="https://" && \
-    FEDORA_VER=$(rpm -E %fedora) && \
     dnf config-manager addrepo --from-repofile="${PROTO}negativo17.org/repos/fedora-multimedia.repo" && \
-    dnf install -y "${PROTO}mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-${FEDORA_VER}.noarch.rpm" && \
     dnf copr enable -y ilyaz/LACT
 
 # 4. Sostituisci i pacchetti multimedia (Mesa, VA-API, FFmpeg) con Negativo17
@@ -27,7 +25,7 @@ RUN dnf swap -y --from-repo=fedora-multimedia ffmpeg-free ffmpeg && \
         libva-intel-media-driver intel-gmmlib intel-mediasdk libva-utils \
         pipewire-libs-extra heif-pixbuf-loader ffmpeg-libs
 
-# 5. Installa tutti i pacchetti RPM richiesti (solo Fedora, RPM Fusion e Negativo17)
+# 5. Installa tutti i pacchetti RPM richiesti (senza amule)
 RUN dnf install -y --skip-unavailable \
         --exclude=google-noto-sans-cjk-vf-fonts \
         --exclude=default-fonts-cjk-sans \
@@ -45,9 +43,19 @@ RUN dnf install -y --skip-unavailable \
         traceroute usbmuxd vim wireguard-tools wl-clipboard xhost \
         xorg-x11-xauth yubikey-manager openssh-askpass gvfs-fuse gvfs-smb \
         gvfs-nfs gvfs-mtp adw-gtk3-theme ibus-unikey ibus-mozc \
-        lact gparted gnome-tweaks yaru-theme amule jq unzip
+        lact gparted gnome-tweaks yaru-theme jq unzip
 
-# 6. Rimuovi i pacchetti indesiderati e pulisci i repo temporanei
+# 6. Installa driver Nvidia + firma moduli kernel con MOK + configurazioni modprobe/dracut
+COPY scripts/ /tmp/scripts/
+RUN --mount=type=secret,id=mok_key,target=/tmp/certs/private_key.priv \
+    PUBLIC_KEY_DER_PATH=/etc/pki/akmods/certs/akmods-blue-build.der \
+    bash -c 'cd /tmp/scripts && ./installnvidia.sh' && \
+    cp /usr/lib/modprobe.d/nvidia-modeset.conf /etc/modprobe.d/nvidia-modeset.conf && \
+    sed -i 's/omit_drivers/force_drivers/g' /usr/lib/dracut/dracut.conf.d/99-nvidia.conf && \
+    sed -i 's/ nvidia / i915 amdgpu nvidia /g' /usr/lib/dracut/dracut.conf.d/99-nvidia.conf && \
+    rm -rf /tmp/scripts
+
+# 7. Rimuovi i pacchetti indesiderati e pulisci i repo temporanei
 RUN dnf remove -y --noautoremove \
         gnome-software gnome-software-rpm-ostree firefox firefox-langpacks \
         totem-video-thumbnailer fedora-flathub-remote fedora-third-party \
@@ -55,7 +63,7 @@ RUN dnf remove -y --noautoremove \
     rm -f /etc/yum.repos.d/fedora-multimedia.repo && \
     dnf clean all
 
-# 7. Installa le estensioni GNOME (307=Dash to Dock, 5263=DING, 7535=Accent Icons) + permessi + schemi glib + CoreOS sulogin generator
+# 8. Installa le estensioni GNOME (307=Dash to Dock, 5263=DING, 7535=Accent Icons) + permessi + schemi glib + CoreOS sulogin generator
 RUN PROTO="https://" && \
     EXT_HOST="extensions.gnome.org" && \
     SHELL_VER=$(gnome-shell --version | awk '{print $3}' | cut -d. -f1) && \
@@ -84,10 +92,10 @@ RUN PROTO="https://" && \
     curl -fsSLo "${CSFG}" "${PROTO}${GH_SUB}${GH_DOM}/coreos/fedora-coreos-config/refs/heads/stable/overlay.d/05core/usr/lib/systemd/system-generators/coreos-sulogin-force-generator" && \
     chmod +x "${CSFG}"
 
-# 8. Rigenera initramfs
+# 9. Rigenera initramfs
 RUN KVER=$(ls /usr/lib/modules | head -n 1) && \
     DRACUT_NO_XATTR=1 dracut --no-hostonly --kver "${KVER}" --reproducible --zstd -v --add ostree -f "/usr/lib/modules/${KVER}/initramfs.img"
 
-# 9. Verifica finale bootc
+# 10. Verifica finale bootc
 RUN bootc container lint
 

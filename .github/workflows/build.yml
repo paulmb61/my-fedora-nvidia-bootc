@@ -1,4 +1,4 @@
-name: Build bootc OCI Image
+name: Build bootc Nvidia OCI Image
 
 on:
   push:
@@ -25,11 +25,12 @@ jobs:
       - name: Installa Cosign
         uses: sigstore/cosign-installer@v3.7.0
 
-      - name: Login, Build, Push e Firma immagine bootc
+      - name: Login, Build, Push e Firma immagine bootc Nvidia
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
           COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+          MOK_PRIVATE_KEY: ${{ secrets.MOK_PRIVATE_KEY }}
         run: |
           IMAGE="ghcr.io/${{ github.repository_owner }}/${{ github.event.repository.name }}:latest"
           IMAGE_LOWER=$(echo "$IMAGE" | tr '[:upper:]' '[:lower:]')
@@ -37,7 +38,9 @@ jobs:
           echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
           echo "$GITHUB_TOKEN" | cosign login ghcr.io -u "${{ github.actor }}" --password-stdin
           
-          sudo podman build --format docker --pull=always -t "$IMAGE_LOWER" .
+          sudo -E podman build --format docker --pull=always \
+            --secret id=mok_key,env=MOK_PRIVATE_KEY \
+            -t "$IMAGE_LOWER" .
           sudo podman push --digestfile=/tmp/digest.txt "$IMAGE_LOWER"
           
           DIGEST=$(cat /tmp/digest.txt)

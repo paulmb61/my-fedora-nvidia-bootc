@@ -22,5 +22,7 @@ flatpak install --system --noninteractive --or-update flathub \
     org.gimp.GIMP \
     ca.desrt.dconf-editor \
     io.gitlab.adhami3310.Impression \
-    com.mattjakeman.ExtensionManager
+    com.mattjakeman.ExtensionManager \
+    org.gnome.Boxes \
+    org.libreoffice.LibreOffice
 
