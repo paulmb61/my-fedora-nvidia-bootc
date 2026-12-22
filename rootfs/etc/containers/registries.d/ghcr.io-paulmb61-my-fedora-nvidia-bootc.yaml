@@ -1,4 +1,4 @@
 docker:
-  ghcr.io/paulmb61/my-fedora-bootc:
+  ghcr.io/paulmb61/my-fedora-nvidia-bootc:
     use-sigstore-attachments: true
 
