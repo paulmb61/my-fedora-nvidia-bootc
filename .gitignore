@@ -1,0 +1,13 @@
+# Chiavi private (MOK Secure Boot e Cosign)
+*.priv
+*.key
+*.pem
+MOK.*
+cosign.key
+!*.pub
+!*.der
+
+# File temporanei e backup
+*.bak
+*~
+.DS_Store
