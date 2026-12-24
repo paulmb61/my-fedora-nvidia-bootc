@@ -49,5 +49,5 @@ jobs:
           sudo podman push --digestfile=/tmp/digest.txt "$IMAGE_LOWER"
           
           DIGEST=$(cat /tmp/digest.txt)
-          cosign sign --yes --key env://COSIGN_PRIVATE_KEY "${IMAGE_LOWER%:latest}@${DIGEST}"
+          cosign sign --yes --new-bundle-format=false --use-signing-config=false --key env://COSIGN_PRIVATE_KEY "${IMAGE_LOWER%:latest}@${DIGEST}"
 
