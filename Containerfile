@@ -4,6 +4,8 @@ FROM quay.io/fedora/fedora-silverblue:45
 RUN sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="Silverblue Mod Nvidia (bootc)"/' /usr/lib/os-release
 
 # 2. Copia i file di sistema, certificato MOK, kargs Nvidia e script Flatpak in /
+RUN dnf install -y gnome-text-editor gnome-calculator loupe showtime && dnf clean all && rm -rf /var/cache/dnf/*
+
 COPY rootfs/ /
 RUN chmod +x /usr/local/bin/flatpak-setup.sh && \
     systemctl enable flatpak-setup.service && \
