@@ -8,10 +8,6 @@ flatpak remote-add --if-not-exists --system flathub "$FLATHUB_REPO"
 
 flatpak install --system --noninteractive --or-update flathub \
     org.gnome.seahorse.Application \
-    org.gnome.TextEditor \
-    org.gnome.Calculator \
-    org.gnome.Loupe \
-    org.gnome.Showtime \
     org.gnome.Papers \
     org.mozilla.firefox \
     io.github.kolunmi.Bazaar \
