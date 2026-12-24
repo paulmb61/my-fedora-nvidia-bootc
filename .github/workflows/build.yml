@@ -20,7 +20,7 @@ jobs:
           sudo docker image prune -af
 
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Installa Cosign
         uses: sigstore/cosign-installer@v3.7.0
