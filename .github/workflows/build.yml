@@ -23,7 +23,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Installa Cosign
-        uses: sigstore/cosign-installer@v3.7.0
+        uses: sigstore/cosign-installer@v4.1.4
 
       - name: Login, Build, Push e Firma immagine bootc Nvidia
         env:
