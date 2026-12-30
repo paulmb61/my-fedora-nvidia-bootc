@@ -1,7 +1,12 @@
 FROM quay.io/fedora/fedora-silverblue:45
 
-# 1. Personalizza os-release
-RUN sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="Silverblue Mod Nvidia (bootc)"/' /usr/lib/os-release
+# 1. Personalizza os-release e imposta lingua, tastiera e fuso orario italiani
+RUN sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="Silverblue Mod Nvidia (bootc)"/' /usr/lib/os-release && \
+    dnf install -y glibc-langpack-it && \
+    echo 'LANG="it_IT.UTF-8"' > /etc/locale.conf && \
+    echo 'KEYMAP="it"' > /etc/vconsole.conf && \
+    ln -sf /usr/share/zoneinfo/Europe/Rome /etc/localtime && \
+    dnf clean all && rm -rf /var/cache/dnf/*
 
 # 2. Copia i file di sistema, certificato MOK, kargs Nvidia e script Flatpak in /
 RUN dnf install -y gnome-text-editor gnome-calculator loupe showtime && dnf clean all && rm -rf /var/cache/dnf/*
