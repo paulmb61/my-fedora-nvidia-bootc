@@ -87,8 +87,16 @@ nvidia_packages_list=(\
     'libva-nvidia-driver' \
 )
 
-curl -L https://nvidia.github.io/libnvidia-container/stable/rpm/nvidia-container-toolkit.repo \
+curl -fLsS --retry 5 --retry-delay 2 \
+    "https://nvidia.github.io/libnvidia-container/stable/rpm/nvidia-container-toolkit.repo" \
     -o /etc/yum.repos.d/nvidia-container-toolkit.repo
+
+# Verifica: il file deve iniziare con un'intestazione di repo, non con HTML
+head -1 /etc/yum.repos.d/nvidia-container-toolkit.repo | grep -q '^\[' || {
+    echo "ERRORE: nvidia-container-toolkit.repo non valido"
+    exit 1
+}
+
 sed -i 's/^gpgcheck=0/gpgcheck=1/' /etc/yum.repos.d/nvidia-container-toolkit.repo
 
 if ! [ -f /etc/pki/tls/certs/ca-bundle.crt ]; then
@@ -110,8 +118,16 @@ if [[ "$kmod_version" != "$negativo_version" ]]; then
     exit 1
 fi
 
-curl -L https://raw.githubusercontent.com/NVIDIA/dgx-selinux/master/bin/RHEL9/nvidia-container.pp \
+curl -fLsS --retry 5 --retry-delay 2 \
+    "https://raw.githubusercontent.com/NVIDIA/dgx-selinux/master/bin/RHEL9/nvidia-container.pp" \
     -o nvidia-container.pp
+
+# Verifica: deve essere un file binario, non HTML
+if head -c 200 nvidia-container.pp | grep -qi '<html\|<!doctype'; then
+    echo "ERRORE: nvidia-container.pp non valido (HTML scaricato)"
+    exit 1
+fi
+
 semodule -i nvidia-container.pp
 
 ##################################
