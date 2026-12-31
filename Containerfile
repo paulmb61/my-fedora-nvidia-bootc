@@ -25,7 +25,7 @@ RUN PROTO="https://" && \
 RUN dnf swap -y --from-repo=fedora-multimedia ffmpeg-free ffmpeg && \
     dnf swap -y --from-repo=fedora-multimedia libfdk-aac-free libfdk-aac || true && \
     dnf swap -y --from-repo=fedora-multimedia libavcodec-free libavcodec || true && \
-    dnf swap -y fedora OpenCL-ICD-Loader ocl-icd || true && \
+    dnf swap -y OpenCL-ICD-Loader ocl-icd || true && \
     dnf install -y --repo=fedora-multimedia --allowerasing --skip-unavailable \
         libva mesa-dri-drivers mesa-filesystem mesa-libEGL mesa-libGL mesa-libgbm \
         mesa-va-drivers mesa-vulkan-drivers libheif intel-vaapi-driver \
@@ -33,7 +33,7 @@ RUN dnf swap -y --from-repo=fedora-multimedia ffmpeg-free ffmpeg && \
         pipewire-libs-extra heif-pixbuf-loader ffmpeg-libs
 
 # 5. Installa tutti i pacchetti RPM richiesti (senza amule)
-RUN dnf install -y --skip-unavailable \
+RUN dnf install -y \
         --exclude=google-noto-sans-cjk-vf-fonts \
         --exclude=default-fonts-cjk-sans \
         --exclude=totem-video-thumbnailer \
