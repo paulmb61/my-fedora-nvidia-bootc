@@ -108,20 +108,32 @@ dnf -y --setopt=install_weak_deps=False install \
     --enable-repo="${nvidia_repo}" \
     "${nvidia_packages_list[@]}"
 
-# Usa rpm -q (non grep su rpm -qa): exit code pulito, nessun pipefail问题
-kmod_version=$(rpm -q --qf '%{VERSION}' kmod-nvidia 2>/dev/null || true)
+# akmods battezza il kmod con la versione del kernel NEL NOME:
+#   kmod-nvidia-7.3.11-300.fc45.x86_64-620.85.02-3.fc45.x86_64
+#   ^^^ nome ^^^^^^^^^^^^^^^^^^^^^^^  ^^^ versione ^^^ ^release^.^arch
+# Quindi il glob è obbligatorio: non esiste un pacchetto "kmod-nvidia" semplice.
+kmod_name=$(rpm -qa | grep -E '^kmod-nvidia-' | sort | head -1)
+
+if [[ -z "$kmod_name" ]]; then
+    echo "ERRORE: nessun pacchetto kmod-nvidia-* installato (akmods non ha prodotto il kmod?)"
+    rpm -qa | grep -i nvidia | sort
+    exit 1
+fi
+
+kmod_version=$(rpm -q --qf '%{VERSION}' "$kmod_name")
 negativo_version=$(rpm -q --qf '%{VERSION}' nvidia-modprobe 2>/dev/null || true)
 
-echo "kmod_version: ${kmod_version:-<vuoto>}"
-echo "negativo_version: ${negativo_version:-<vuoto>}"
+echo "kmod pacchetto:     ${kmod_name}"
+echo "kmod_version:       ${kmod_version:-<vuoto>}"
+echo "negativo_version:   ${negativo_version:-<vuoto>}"
 
 if [[ -z "$kmod_version" || -z "$negativo_version" ]]; then
-    echo "ERRORE: impossibile determinare le versioni (kmod-nvidia o nvidia-modprobe mancante)"
+    echo "ERRORE: impossibile determinare le versioni"
     exit 1
 fi
 
 if [[ "$kmod_version" != "$negativo_version" ]]; then
-    echo "ERRORE: version mismatch tra kmod-nvidia (${kmod_version}) e nvidia-modprobe (${negativo_version})"
+    echo "ERRORE: version mismatch tra ${kmod_name} (${kmod_version}) e nvidia-modprobe (${negativo_version})"
     exit 1
 fi
 
