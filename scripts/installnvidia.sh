@@ -108,15 +108,24 @@ dnf -y --setopt=install_weak_deps=False install \
     --enable-repo="${nvidia_repo}" \
     "${nvidia_packages_list[@]}"
 
-kmod_version=$(rpm -qa | grep akmod-nvidia | awk -F':' '{print $(NF)}' | awk -F'-' '{print $(NF-1)}')
-negativo_version=$(rpm -qa | grep nvidia-modprobe | awk -F':' '{print $(NF)}' | awk -F'-' '{print $(NF-1)}')
+# Usa rpm -q (non grep su rpm -qa): exit code pulito, nessun pipefail问题
+kmod_version=$(rpm -q --qf '%{VERSION}' kmod-nvidia 2>/dev/null || true)
+negativo_version=$(rpm -q --qf '%{VERSION}' nvidia-modprobe 2>/dev/null || true)
 
-echo "kmod_version: ${kmod_version}"
-echo "negativo_version: ${negativo_version}"
-if [[ "$kmod_version" != "$negativo_version" ]]; then
-    echo "Version mismatch!"
+echo "kmod_version: ${kmod_version:-<vuoto>}"
+echo "negativo_version: ${negativo_version:-<vuoto>}"
+
+if [[ -z "$kmod_version" || -z "$negativo_version" ]]; then
+    echo "ERRORE: impossibile determinare le versioni (kmod-nvidia o nvidia-modprobe mancante)"
     exit 1
 fi
+
+if [[ "$kmod_version" != "$negativo_version" ]]; then
+    echo "ERRORE: version mismatch tra kmod-nvidia (${kmod_version}) e nvidia-modprobe (${negativo_version})"
+    exit 1
+fi
+
+echo "OK: versioni allineate a ${kmod_version}"
 
 curl -fLsS --retry 5 --retry-delay 2 \
     "https://raw.githubusercontent.com/NVIDIA/dgx-selinux/master/bin/RHEL9/nvidia-container.pp" \
