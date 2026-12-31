@@ -58,8 +58,15 @@ RUN --mount=type=secret,id=mok_key,target=/tmp/certs/private_key.priv \
     PUBLIC_KEY_DER_PATH=/etc/pki/akmods/certs/akmods-blue-build.der \
     bash -c 'cd /tmp/scripts && ./installnvidia.sh' && \
     cp /usr/lib/modprobe.d/nvidia-modeset.conf /etc/modprobe.d/nvidia-modeset.conf && \
-    sed -i 's/omit_drivers/force_drivers/g' /usr/lib/dracut/dracut.conf.d/99-nvidia.conf && \
-    sed -i 's/ nvidia / i915 amdgpu nvidia /g' /usr/lib/dracut/dracut.conf.d/99-nvidia.conf && \
+    printf '%s\n' \
+        '# Nvidia drivers included in the initramfs.' \
+        '# The image regenerates the initramfs at build time (step 9).' \
+        'force_drivers+=" amdgpu nvidia nvidia_drm nvidia_modeset nvidia_uvm "' \
+        '' \
+        '# i915 (Intel) not present; nouveau is already blacklisted.' \
+        'omit_drivers+=" i915 nouveau "' \
+        > /usr/lib/dracut/dracut.conf.d/99-nvidia.conf && \
+    grep -q 'force_drivers.*nvidia_uvm' /usr/lib/dracut/dracut.conf.d/99-nvidia.conf && \
     rm -rf /tmp/scripts
 
 # 7. Rimuovi i pacchetti indesiderati e pulisci i repo temporanei
