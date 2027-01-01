@@ -68,7 +68,8 @@ RUN --mount=type=secret,id=mok_key,target=/tmp/certs/private_key.priv \
         > /usr/lib/dracut/dracut.conf.d/99-nvidia.conf && \
     grep -q 'force_drivers.*nvidia_uvm' /usr/lib/dracut/dracut.conf.d/99-nvidia.conf && \
     rm -rf /tmp/scripts && \
-    rm -rf /tmp/certs /tmp/kmod.data /tmp/kmod.p7s
+    rm -f /tmp/kmod.data /tmp/kmod.p7s && \
+    find /tmp/certs -mindepth 1 -maxdepth 1 ! -name private_key.priv -exec rm -rf {} +
 
 # 7. Rimuovi i pacchetti indesiderati e pulisci i repo temporanei
 RUN dnf remove -y --noautoremove \
