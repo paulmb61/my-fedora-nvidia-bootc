@@ -67,7 +67,8 @@ RUN --mount=type=secret,id=mok_key,target=/tmp/certs/private_key.priv \
         'omit_drivers+=" i915 nouveau "' \
         > /usr/lib/dracut/dracut.conf.d/99-nvidia.conf && \
     grep -q 'force_drivers.*nvidia_uvm' /usr/lib/dracut/dracut.conf.d/99-nvidia.conf && \
-    rm -rf /tmp/scripts
+    rm -rf /tmp/scripts && \
+    rm -rf /tmp/certs /tmp/kmod.data /tmp/kmod.p7s
 
 # 7. Rimuovi i pacchetti indesiderati e pulisci i repo temporanei
 RUN dnf remove -y --noautoremove \
@@ -79,10 +80,10 @@ RUN dnf remove -y --noautoremove \
     
 # 7b. Igiene: residui di akmods, cache e repo COPR
 RUN rm -f /etc/yum.repos.d/*[Ll][Aa][Cc][Tt]*.repo && \
-    sed -i '/^akmods:/d' /etc/passwd /etc/group && \
     rm -rf /run/akmods /run/dnf /run/selinux-policy && \
     rm -rf /var/cache/akmods /var/cache/libdnf5 && \
-    rm -f /var/log/akmods/akmods.log /var/log/dnf5.log* && \
+    rm -rf /var/log/akmods && \
+    rm -f /var/log/dnf5.log* && \
     dnf clean all
 
 # 8. Installa le estensioni GNOME (307=Dash to Dock, 5263=DING, 7535=Accent Icons) + permessi + schemi glib + CoreOS sulogin generator
