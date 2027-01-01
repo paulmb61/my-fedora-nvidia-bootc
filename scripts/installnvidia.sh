@@ -1,18 +1,5 @@
 #!/usr/bin/env bash
 
-# Copyright 2025 Universal Blue
-# Copyright 2025 The Secureblue Authors
-# Copyright 2025 The BlueBuild Authors
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software distributed under the License is
-# distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and limitations under the License.
 
 set -oue pipefail
 
@@ -24,26 +11,40 @@ chmod 1777 /var/tmp
 ##################################
 nvidia_repo='fedora-nvidia'
 
-KERNEL_VERSION="$(rpm -q "kernel" --queryformat '%{VERSION}-%{RELEASE}.%{ARCH}')"
-RELEASE="$(rpm -E '%fedora.%_arch')"
+# --- Kernel target: UNICA fonte di verità, più nuovo installato ---
+# `kernel` è un metapacchetto: con kernel multipli la query torna multilinea.
+# `kernel-core` è il pacchetto che definisce l'ABI su cui si compila il kmod.
+# NB: mai `uname -r` qui -> nel container è il kernel dell'host CI.
+mapfile -t _kernels < <(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' kernel-core 2>/dev/null | sort -V)
+[[ ${#_kernels[@]} -gt 0 ]] || { echo "ERRORE: kernel-core non installato nell'immagine" >&2; exit 1; }
 
-curl -fLsS --retry 5 -o "/etc/yum.repos.d/${nvidia_repo}.repo" "https://negativo17.org/repos/${nvidia_repo}.repo"
+KERNEL_VERSION="${_kernels[-1]}"
+[[ "$KERNEL_VERSION" == *.x86_64 ]] || { echo "ERRORE: arch inatteso in '$KERNEL_VERSION'" >&2; exit 1; }
 
-#################################
-# Kernel module
-#################################
-KVER="$(rpm -q 'kernel' --queryformat '%{VERSION}')"
-KREL="$(rpm -q 'kernel' --queryformat '%{RELEASE}')"
-KARCH="$(rpm -q 'kernel' --queryformat '%{ARCH}')"
+# --- Parsing NVR: i separatori sono misti (- tra version/release, . tra release/arch) ---
+KVER="${KERNEL_VERSION%%-*}"            # 7.3.11
+_rest="${KERNEL_VERSION#*-}"            # 300.fc45.x86_64
+KARCH="${_rest##*.}"                    # x86_64
+KREL="${_rest%"$KARCH"}"; KREL="${KREL%.}"   # 300.fc45
 
-if ! dnf install -y --setopt=install_weak_deps=False "kernel-devel-matched-${KVER}"; then
-    echo "kernel-devel-matched-${KVER} non trovato nei repo standard, scarico da Koji..."
-    KOJI_HOST="kojipkgs.fedoraproject.org"
-    KOJI_DIR="packages/kernel/${KVER}/${KREL}/${KARCH}"
-    dnf install -y --setopt=install_weak_deps=False \
-        "https://${KOJI_HOST}/${KOJI_DIR}/kernel-devel-${KVER}-${KREL}.${KARCH}.rpm" \
-        "https://${KOJI_HOST}/${KOJI_DIR}/kernel-devel-matched-${KVER}-${KREL}.${KARCH}.rpm"
-fi
+[[ -n "$KVER" && -n "$KREL" && -n "$KARCH" ]] || {
+    echo "ERRORE: parsing kernel fallito da '$KERNEL_VERSION'" \
+         "(KVER='$KVER' KREL='$KREL' KARCH='$KARCH')" >&2
+    exit 1
+}
+
+echo "Kernel target: ${KERNEL_VERSION}  (KVER=${KVER} KREL=${KREL} KARCH=${KARCH})"
+
+curl -fLsS --retry 5 --retry-delay 2 \
+    -o "/etc/yum.repos.d/${nvidia_repo}.repo" \
+    "https://negativo17.org/repos/${nvidia_repo}.repo"
+
+# Guardrail coerente con gli altri due download: deve essere un repo file, non HTML/404
+head -1 "/etc/yum.repos.d/${nvidia_repo}.repo" | grep -q '^\[' || {
+    echo "ERRORE: ${nvidia_repo}.repo non valido (HTML o 404 scaricato)" >&2
+    head -3 "/etc/yum.repos.d/${nvidia_repo}.repo" >&2
+    exit 1
+}
 
 dnf install -y --setopt=install_weak_deps=False akmods gcc-c++
 
