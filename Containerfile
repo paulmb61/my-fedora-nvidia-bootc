@@ -22,14 +22,21 @@ RUN PROTO="https://" && \
     dnf copr enable -y ilyaz/LACT
 
 # 4. Sostituisci i pacchetti multimedia (Mesa, VA-API, FFmpeg) con Negativo17
-RUN dnf swap -y --from-repo=fedora-multimedia ffmpeg-free ffmpeg && \
-    dnf swap -y --from-repo=fedora-multimedia libfdk-aac-free libfdk-aac || true && \
-    dnf swap -y --from-repo=fedora-multimedia libavcodec-free libavcodec || true && \
-    dnf swap -y OpenCL-ICD-Loader ocl-icd || true && \
+RUN FAILS=""; \
+    dnf swap -y --from-repo=fedora-multimedia ffmpeg-free ffmpeg \
+        || FAILS="$FAILS ffmpeg-free->ffmpeg"; \
+    dnf swap -y --from-repo=fedora-multimedia libfdk-aac-free libfdk-aac \
+        || FAILS="$FAILS libfdk-aac-free->libfdk-aac"; \
+    dnf swap -y --from-repo=fedora-multimedia libavcodec-free libavcodec \
+        || FAILS="$FAILS libavcodec-free->libavcodec"; \
+    dnf swap -y OpenCL-ICD-Loader ocl-icd \
+        || FAILS="$FAILS OpenCL-ICD-Loader->ocl-icd"; \
+    if [ -n "$FAILS" ]; then \
+        echo "ERRORE: swap falliti -> $FAILS" >&2; exit 1; \
+    fi; \
     dnf install -y --repo=fedora-multimedia --allowerasing --skip-unavailable \
         libva mesa-dri-drivers mesa-filesystem mesa-libEGL mesa-libGL mesa-libgbm \
-        mesa-va-drivers mesa-vulkan-drivers libheif intel-vaapi-driver \
-        libva-intel-media-driver intel-gmmlib intel-mediasdk libva-utils \
+        mesa-va-drivers mesa-vulkan-drivers libheif libva-utils \
         pipewire-libs-extra heif-pixbuf-loader ffmpeg-libs
 
 # 5. Installa tutti i pacchetti RPM richiesti (senza amule)
@@ -68,7 +75,7 @@ RUN --mount=type=secret,id=mok_key,target=/tmp/certs/private_key.priv \
         > /usr/lib/dracut/dracut.conf.d/99-nvidia.conf && \
     grep -q 'force_drivers.*nvidia_uvm' /usr/lib/dracut/dracut.conf.d/99-nvidia.conf && \
     rm -rf /tmp/scripts && \
-    rm -f /tmp/kmod.data /tmp/kmod.p7s && \
+    rm -f /tmp/kmod.data /tmp/kmod.p7s /tmp/kmod.sig && \
     find /tmp/certs -mindepth 1 -maxdepth 1 ! -name private_key.priv -exec rm -rf {} +
 
 # 7. Rimuovi i pacchetti indesiderati e pulisci i repo temporanei
@@ -82,10 +89,11 @@ RUN dnf remove -y --noautoremove \
 # 7b. Igiene: residui di akmods, cache e repo COPR
 RUN rm -f /etc/yum.repos.d/*[Ll][Aa][Cc][Tt]*.repo && \
     rm -rf /run/akmods /run/dnf /run/selinux-policy && \
-    rm -rf /var/cache/akmods /var/cache/libdnf5 && \
     rm -rf /var/log/akmods && \
-    rm -f /var/log/dnf5.log* && \
-    dnf clean all
+    dnf clean all && \
+    rm -rf /var/cache/akmods /var/cache/libdnf5 /var/cache/swcatalog && \
+    rm -rf /var/cache/ldconfig /var/lib/dnf /var/cache/ibus && \
+    rm -f /var/log/dnf5.log*
 
 # 8. Installa le estensioni GNOME (307=Dash to Dock, 5263=DING, 7535=Accent Icons) + permessi + schemi glib + CoreOS sulogin generator
 RUN PROTO="https://" && \
