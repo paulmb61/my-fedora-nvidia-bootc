@@ -72,9 +72,17 @@ RUN --mount=type=secret,id=mok_key,target=/tmp/certs/private_key.priv \
 # 7. Rimuovi i pacchetti indesiderati e pulisci i repo temporanei
 RUN dnf remove -y --noautoremove \
         gnome-software gnome-software-rpm-ostree firefox firefox-langpacks \
-        totem-video-thumbnailer fedora-flathub-remote fedora-third-party \
+        fedora-flathub-remote fedora-third-party \
         fedora-workstation-repositories && \
     rm -f /etc/yum.repos.d/fedora-multimedia.repo && \
+    dnf clean all
+    
+# 7b. Igiene: residui di akmods, cache e repo COPR
+RUN rm -f /etc/yum.repos.d/*[Ll][Aa][Cc][Tt]*.repo && \
+    sed -i '/^akmods:/d' /etc/passwd /etc/group && \
+    rm -rf /run/akmods /run/dnf /run/selinux-policy && \
+    rm -rf /var/cache/akmods /var/cache/libdnf5 && \
+    rm -f /var/log/akmods/akmods.log /var/log/dnf5.log* && \
     dnf clean all
 
 # 8. Installa le estensioni GNOME (307=Dash to Dock, 5263=DING, 7535=Accent Icons) + permessi + schemi glib + CoreOS sulogin generator
@@ -113,26 +121,12 @@ RUN set -e; \
     if [ ! -d "/usr/lib/modules/$KVER" ]; then echo "ERRORE: /usr/lib/modules/$KVER non esiste" >&2; exit 1; fi; \
     echo ">>> Initramfs per kernel: $KVER"; \
     DRACUT_NO_XATTR=1 dracut --no-hostonly --kver "$KVER" --reproducible --zstd -v --add ostree -f "/usr/lib/modules/$KVER/initramfs.img"; \
-    lsinitrd "/usr/lib/modules/$KVER/initramfs.img" | grep -Eq 'nvidia.*\.ko' \
-        || { echo "ERRORE: moduli nvidia NON presenti nell'initramfs di $KVER" >&2; exit 1; }; \
-    echo ">>> OK: initramfs contiene i moduli nvidia"
-
-# 9b. Diagnosi initramfs (temporaneo)
-RUN KVER=$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' kernel-core 2>/dev/null | sort -V | tail -1); \
-    IMG="/usr/lib/modules/${KVER}/initramfs.img"; \
-    echo "===== DIAG 1: chi menziona /root nelle config dracut ====="; \
-    grep -rns "/root" /etc/dracut.conf.d/ /usr/lib/dracut/dracut.conf.d/ 2>/dev/null | head -20; \
-    echo "===== DIAG 2: config dracut presenti ====="; \
-    ls -la /etc/dracut.conf.d/ 2>/dev/null; ls -la /usr/lib/dracut/dracut.conf.d/ 2>/dev/null; \
-    echo "===== DIAG 3: /root DENTRO l'initramfs? ====="; \
-    lsinitrd "${IMG}" 2>/dev/null | grep -E "^root(/|$)" | head -5; \
-    echo "===== DIAG 4: moduli nvidia dentro l'initramfs ====="; \
-    lsinitrd "${IMG}" 2>/dev/null | grep -E "nvidia.*\.ko"; \
-    echo "===== DIAG 5: SELinux ====="; \
-    semodule -l 2>/dev/null | grep -i nvidia; \
-    echo "===== DIAG 6: chi richiede nvidia-driver-selinux ====="; \
-    rpm -q --whatrequires nvidia-driver-selinux 2>/dev/null; \
-    echo "===== FINE DIAG ====="
+        L=$(lsinitrd "/usr/lib/modules/$KVER/initramfs.img"); \
+    for f in nvidia nvidia-drm nvidia-modeset nvidia-uvm; do \
+        echo "$L" | grep -q "extra/nvidia/${f}\.ko" \
+            || { echo "ERRORE: $f NON presente nell'initramfs di $KVER" >&2; exit 1; }; \
+    done; \
+    echo ">>> OK: 4 moduli nvidia obbligatori nell'initramfs"
 
 # 10. Verifica finale bootc
 RUN bootc container lint
