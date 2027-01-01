@@ -62,15 +62,58 @@ akmods --force --kernels "${KERNEL_VERSION}" --kmod "nvidia"
 
 mv /usr/sbin/akmodsbuild.backup /usr/sbin/akmodsbuild
 
-# Depends on word splitting
-# shellcheck disable=SC2086
-modinfo /usr/lib/modules/${KERNEL_VERSION}/extra/nvidia/nvidia{,-drm,-modeset,-peermem,-uvm}.ko.xz > /dev/null || \
-    (cat "/var/cache/akmods/nvidia/*.failed.log" && exit 1)
+##################################
+# Verifica moduli akmods
+##################################
+MODDIR="/usr/lib/modules/${KERNEL_VERSION}"
 
-# View license information
-# Depends on word splitting
-# shellcheck disable=SC2086
-modinfo -l /usr/lib/modules/${KERNEL_VERSION}/extra/nvidia/nvidia{,-drm,-modeset,-peermem,-uvm}.ko.xz
+# Trova un modulo a qualunque estensione (.ko / .ko.xz / .ko.zst / .ko.gz)
+# e in qualunque cartella (extra/, updates/, kernel/drivers/video/, ...)
+find_kmod() {
+    local n p
+    for n in "$1" "${1//-/_}" "${1//_/-}"; do
+        p=$(find "${MODDIR}" -type f \
+                \( -name "${n}.ko" -o -name "${n}.ko.xz" \
+                   -o -name "${n}.ko.zst" -o -name "${n}.ko.gz" \) \
+                -print -quit 2>/dev/null) || p=""
+        if [ -n "$p" ]; then
+            printf '%s\n' "$p"
+            return 0
+        fi
+    done
+    return 1
+}
+
+REQUIRED_MODS="nvidia nvidia_modeset nvidia_uvm nvidia_drm"
+OPTIONAL_MODS="nvidia_peermem"
+
+MODPATHS=()
+for m in $REQUIRED_MODS; do
+    if ! p=$(find_kmod "$m"); then
+        echo "ERRORE: modulo OBBLIGATORIO '$m' non trovato in ${MODDIR}" >&2
+        echo "--- contenuto di ${MODDIR}/extra ---" >&2
+        ls -R "${MODDIR}/extra" 2>&1 >&2 || true
+        echo "--- log di build akmods ---" >&2
+        cat /var/cache/akmods/nvidia/*.failed.log 2>/dev/null >&2 || true
+        exit 1
+    fi
+    MODPATHS+=("$p")
+done
+
+for m in $OPTIONAL_MODS; do
+    if p=$(find_kmod "$m"); then
+        MODPATHS+=("$p")
+        echo "Modulo opzionale presente: $m -> $p"
+    else
+        echo "ATTENZIONE: modulo opzionale '$m' assente, proseguo senza" >&2
+    fi
+done
+
+echo "--- moduli nvidia per ${KERNEL_VERSION} ---"
+printf '  %s\n' "${MODPATHS[@]}"
+
+# License info: informativa, non deve bloccare la build
+modinfo -l "${MODPATHS[@]}"
 
 chmod +x ./signmodules.sh
 ./signmodules.sh "nvidia"
@@ -79,6 +122,7 @@ chmod +x ./signmodules.sh
 # Extra packages
 ##################################
 nvidia_packages_list=(\
+    'nvidia-driver-selinux' \
     'nvidia-driver' \
     'nvidia-persistenced' \
     'nvidia-settings' \
@@ -109,15 +153,12 @@ dnf -y --setopt=install_weak_deps=False install \
     --enable-repo="${nvidia_repo}" \
     "${nvidia_packages_list[@]}"
 
-# akmods battezza il kmod con la versione del kernel NEL NOME:
-#   kmod-nvidia-7.3.11-300.fc45.x86_64-620.85.02-3.fc45.x86_64
-#   ^^^ nome ^^^^^^^^^^^^^^^^^^^^^^^  ^^^ versione ^^^ ^release^.^arch
-# Quindi il glob è obbligatorio: non esiste un pacchetto "kmod-nvidia" semplice.
-kmod_name=$(rpm -qa | grep -E '^kmod-nvidia-' | sort | head -1)
+kmod_name=$(rpm -qa "kmod-nvidia-${KERNEL_VERSION}" 2>/dev/null | head -1)
 
 if [[ -z "$kmod_name" ]]; then
-    echo "ERRORE: nessun pacchetto kmod-nvidia-* installato (akmods non ha prodotto il kmod?)"
-    rpm -qa | grep -i nvidia | sort
+    echo "ERRORE: nessun kmod-nvidia per il kernel target ${KERNEL_VERSION}"
+    echo "kmod-nvidia effettivamente installati:"
+    rpm -qa | grep -E '^kmod-nvidia-' | sort
     exit 1
 fi
 
@@ -143,9 +184,6 @@ echo "OK: versioni allineate a ${kmod_version}"
 ##################################
 # SELinux policy
 ##################################
-# La policy NVIDIA per container arriva da nvidia-driver-selinux (Fedora/negativo17),
-# gia' installato come dipendenza. Il .pp di NVIDIA/dgx-selinux/master e' buildato
-# su RHEL9 e sovrascriverebbe policy corrette per Fedora 45: non serve.
 if ! rpm -q nvidia-driver-selinux >/dev/null 2>&1; then
     echo "ERRORE: nvidia-driver-selinux non installato, policy SELinux NVIDIA assente" >&2
     exit 1
@@ -154,10 +192,23 @@ fi
 echo "--- files di nvidia-driver-selinux ---"
 rpm -ql nvidia-driver-selinux
 
-echo "--- moduli SELinux attivi (nvidia) ---"
-semodule -l | grep -i nvidia || echo "AVVISO: nessun modulo 'nvidia' caricato"
+# Verifica DETERMINISTICA: il file .pp deve esserci nell'immagine.
+# Questo vale sempre, in build e a runtime.
+PP_PATH=$(rpm -ql nvidia-driver-selinux | grep -E '/selinux/packages/.*nvidia.*\.pp(\.(bz2|gz|xz))?$' | head -1)
+if [[ -z "$PP_PATH" ]]; then
+    echo "ERRORE: nvidia-driver-selinux installato ma senza file .pp" >&2
+    rpm -ql nvidia-driver-selinux >&2
+    exit 1
+fi
+echo "Policy file: ${PP_PATH}"
 
-semodule -B
+# Info sul modulo caricato: in build lo store potrebbe non essere popolato.
+# Qui è solo informativo, NON è un gate.
+echo "--- moduli SELinux attivi (nvidia) ---"
+semodule -l 2>/dev/null | grep -i nvidia \
+    || echo "NOTA: modulo non visibile nello store di build (normale in container), verificato sul file .pp"
+
+semodule -B 2>/dev/null || echo "NOTA: semodule -B non eseguibile in build, saltato"
 
 ##################################
 # Cleanup

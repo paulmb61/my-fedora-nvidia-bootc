@@ -107,9 +107,15 @@ RUN PROTO="https://" && \
     chmod +x "${CSFG}"
 
 # 9. Rigenera initramfs
-RUN KVER=$(ls /usr/lib/modules | head -n 1) && \
-    DRACUT_NO_XATTR=1 dracut --no-hostonly --kver "${KVER}" --reproducible --zstd -v --add ostree -f "/usr/lib/modules/${KVER}/initramfs.img"
+RUN set -e; \
+    KVER=$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' kernel-core 2>/dev/null | sort -V | tail -1); \
+    if [ -z "$KVER" ]; then echo "ERRORE: kernel-core non installato" >&2; exit 1; fi; \
+    if [ ! -d "/usr/lib/modules/$KVER" ]; then echo "ERRORE: /usr/lib/modules/$KVER non esiste" >&2; exit 1; fi; \
+    echo ">>> Initramfs per kernel: $KVER"; \
+    DRACUT_NO_XATTR=1 dracut --no-hostonly --kver "$KVER" --reproducible --zstd -v --add ostree -f "/usr/lib/modules/$KVER/initramfs.img"; \
+    lsinitrd "/usr/lib/modules/$KVER/initramfs.img" | grep -Eq 'nvidia.*\.ko' \
+        || { echo "ERRORE: moduli nvidia NON presenti nell'initramfs di $KVER" >&2; exit 1; }; \
+    echo ">>> OK: initramfs contiene i moduli nvidia"
 
 # 10. Verifica finale bootc
 RUN bootc container lint
-
