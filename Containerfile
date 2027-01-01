@@ -138,5 +138,10 @@ RUN set -e; \
     done; \
     echo ">>> OK: 4 moduli nvidia obbligatori nell'initramfs"
 
-# 10. Verifica finale bootc
+# 10. Igiene finale
+RUN rm -rf /tmp/certs && \
+    rm -rf /var/cache/akmods /var/log/akmods && \
+    sed -i '/^akmods:/d' /etc/passwd /etc/group
+
+# 11. Verifica finale bootc
 RUN bootc container lint
