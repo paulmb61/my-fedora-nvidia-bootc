@@ -140,23 +140,29 @@ fi
 
 echo "OK: versioni allineate a ${kmod_version}"
 
-curl -fLsS --retry 5 --retry-delay 2 \
-    "https://raw.githubusercontent.com/NVIDIA/dgx-selinux/master/bin/RHEL9/nvidia-container.pp" \
-    -o nvidia-container.pp
-
-# Verifica: deve essere un file binario, non HTML
-if head -c 200 nvidia-container.pp | grep -qi '<html\|<!doctype'; then
-    echo "ERRORE: nvidia-container.pp non valido (HTML scaricato)"
+##################################
+# SELinux policy
+##################################
+# La policy NVIDIA per container arriva da nvidia-driver-selinux (Fedora/negativo17),
+# gia' installato come dipendenza. Il .pp di NVIDIA/dgx-selinux/master e' buildato
+# su RHEL9 e sovrascriverebbe policy corrette per Fedora 45: non serve.
+if ! rpm -q nvidia-driver-selinux >/dev/null 2>&1; then
+    echo "ERRORE: nvidia-driver-selinux non installato, policy SELinux NVIDIA assente" >&2
     exit 1
 fi
 
-semodule -i nvidia-container.pp
+echo "--- files di nvidia-driver-selinux ---"
+rpm -ql nvidia-driver-selinux
+
+echo "--- moduli SELinux attivi (nvidia) ---"
+semodule -l | grep -i nvidia || echo "AVVISO: nessun modulo 'nvidia' caricato"
+
+semodule -B
 
 ##################################
 # Cleanup
 ##################################
 dnf -y remove akmod-nvidia akmods kernel-devel kernel-headers
 
-rm -f nvidia-container.pp
 rm -f /etc/yum.repos.d/nvidia-container-toolkit.repo
 rm -f "/etc/yum.repos.d/${nvidia_repo}.repo"
