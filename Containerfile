@@ -34,10 +34,10 @@ RUN FAILS=""; \
     if [ -n "$FAILS" ]; then \
         echo "ERRORE: swap falliti -> $FAILS" >&2; exit 1; \
     fi; \
-    dnf install -y --repo=fedora-multimedia --allowerasing --skip-unavailable \
+    dnf install -y --repo=fedora-multimedia --allowerasing \
         libva mesa-dri-drivers mesa-filesystem mesa-libEGL mesa-libGL mesa-libgbm \
-        mesa-va-drivers mesa-vulkan-drivers libheif libva-utils \
-        pipewire-libs-extra heif-pixbuf-loader ffmpeg-libs
+        mesa-vulkan-drivers libheif libva-utils \
+        pipewire-libs-extra ffmpeg-libs
 
 # 5. Installa tutti i pacchetti RPM richiesti (senza amule)
 RUN dnf install -y \
