@@ -117,5 +117,22 @@ RUN set -e; \
         || { echo "ERRORE: moduli nvidia NON presenti nell'initramfs di $KVER" >&2; exit 1; }; \
     echo ">>> OK: initramfs contiene i moduli nvidia"
 
+# 9b. Diagnosi initramfs (temporaneo)
+RUN KVER=$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' kernel-core 2>/dev/null | sort -V | tail -1); \
+    IMG="/usr/lib/modules/${KVER}/initramfs.img"; \
+    echo "===== DIAG 1: chi menziona /root nelle config dracut ====="; \
+    grep -rns "/root" /etc/dracut.conf.d/ /usr/lib/dracut/dracut.conf.d/ 2>/dev/null | head -20; \
+    echo "===== DIAG 2: config dracut presenti ====="; \
+    ls -la /etc/dracut.conf.d/ 2>/dev/null; ls -la /usr/lib/dracut/dracut.conf.d/ 2>/dev/null; \
+    echo "===== DIAG 3: /root DENTRO l'initramfs? ====="; \
+    lsinitrd "${IMG}" 2>/dev/null | grep -E "^root(/|$)" | head -5; \
+    echo "===== DIAG 4: moduli nvidia dentro l'initramfs ====="; \
+    lsinitrd "${IMG}" 2>/dev/null | grep -E "nvidia.*\.ko"; \
+    echo "===== DIAG 5: SELinux ====="; \
+    semodule -l 2>/dev/null | grep -i nvidia; \
+    echo "===== DIAG 6: chi richiede nvidia-driver-selinux ====="; \
+    rpm -q --whatrequires nvidia-driver-selinux 2>/dev/null; \
+    echo "===== FINE DIAG ====="
+
 # 10. Verifica finale bootc
 RUN bootc container lint
